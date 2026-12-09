@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Saufapp</title>
+<meta name="claude:search" content="Trinkspiel-App mit Hauptmenü, Spielmodus-Auswahl und dem Spiel Power Hour. Eine Stunde läuft ein Timer herunter, jede Minute ertönt ein Signal zum Trinken. Dunkles Party-Design, mobil nutzbar.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f4ff;--card:#fff;--text:#1d1b2e;--muted:#6b6880;--accent:#7c3aed;--accent2:#ec4899;--border:#ddd8f0;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14121f;--card:#1f1c30;--text:#f1eefc;--muted:#9a95b8;--border:#332f4d}}
+:root[data-theme="dark"]{--bg:#14121f;--card:#1f1c30;--text:#f1eefc;--muted:#9a95b8;--border:#332f4d}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:440px;padding:24px;display:flex;flex-direction:column;justify-content:center;gap:16px;min-height:100%;box-sizing:border-box}
+.screen{display:none;flex-direction:column;gap:16px;text-align:center}
+.screen.active{display:flex}
+h1{font-size:2.6rem;margin:0;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{margin:0}
+p{color:var(--muted);margin:0}
+button{font:inherit;font-weight:600;font-size:1.1rem;padding:16px;border-radius:16px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer}
+button.primary{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#fff;border:0}
+button:active{transform:scale(.98)}
+.game{text-align:left;display:flex;flex-direction:column;gap:4px}
+.game small{color:var(--muted);font-weight:400}
+.time{font-size:5rem;font-weight:800;font-variant-numeric:tabular-nums;margin:8px 0}
+.bar{height:10px;background:var(--border);border-radius:99px;overflow:hidden}
+.bar>div{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.flash{animation:f .8s}
+@keyframes f{0%{color:var(--accent2);transform:scale(1.12)}100%{transform:scale(1)}}
+.row{display:flex;gap:12px}.row button{flex:1}
+input{font:inherit;padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:var(--text);flex:1;min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{padding:8px 14px;border-radius:99px;font-size:1rem}
+.pcard{background:var(--card);border:1px solid var(--border);border-radius:24px;padding:32px 20px;min-height:220px;display:flex;align-items:center;justify-content:center;font-size:1.5rem;font-weight:700;line-height:1.35}
+.pcard b{color:var(--accent2)}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.vrow{display:flex;align-items:center;gap:10px;text-align:left}
+.vrow>span:first-child{width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vrow .bar{flex:1}
+.vrow>span:last-child{width:24px;text-align:right;font-weight:700}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.grid5 button{padding:0;aspect-ratio:1;font-size:1.2rem;border-radius:12px}
+.grid5 button.used{opacity:.3}
+#sRange{padding:0;width:100%}
+#rCv{display:block;width:100%;max-width:320px;aspect-ratio:1;margin:0 auto;touch-action:none;cursor:grab}
+</style>
+</head>
+<body>
+<main>
+  <section class="screen active" id="menu">
+    <h1>Saufapp</h1>
+    <p>Trink verantwortungsvoll. Nur ab 18.</p>
+    <button class="primary" id="toModes">Spielmodus auswählen</button>
+  </section>
+
+  <section class="screen" id="modes">
+    <h2>Spielmodus</h2>
+    <button class="game" id="toPower">Power Hour<small>60 Minuten, jede Minute ein Ton und ein Schluck</small></button>
+    <button class="game" id="toPicolo">Picolo<small>Zufällige Aufgaben für 2 oder mehr Spieler</small></button>
+    <button class="game" id="toWer">Wer würde am ehesten?<small>Das Handy geht rum, alle stimmen für eine Person ab</small></button>
+    <button class="game" id="toZeit">Zeit-Schätzer<small>Der Timer verschwindet, stoppe bei der Zielzeit</small></button>
+    <button class="game" id="toFeld">Schluck-Felder<small>25 Felder mit versteckten Ereignissen</small></button>
+    <button class="game" id="toSch">Blind schätzen<small>Geheimer Slider, wer am weitesten daneben liegt, trinkt</small></button>
+    <button class="game" id="toRad">Glücksrad<small>Eigene Felder, per Swipe drehen</small></button>
+    <button id="backMenu">Zurück</button>
+  </section>
+
+  <section class="screen" id="power">
+    <h2>Power Hour</h2>
+    <p id="status">Bereit. Jede Minute ertönt ein Signal.</p>
+    <div class="time" id="time">60:00</div>
+    <div class="bar"><div id="bar"></div></div>
+    <p id="round">Runde 0 / 60</p>
+    <div class="row">
+      <button class="primary" id="startBtn">Start</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+    <button id="backModes">Zurück</button>
+  </section>
+
+  <section class="screen" id="picoloSetup">
+    <h2 id="setupTitle">Picolo</h2>
+    <p id="setupHint">Trag mindestens 2 Spieler ein. Tippe auf einen Namen, um ihn zu entfernen.</p>
+    <div class="row"><input id="pName" maxlength="20" placeholder="Name" autocomplete="off"><button id="pAdd" style="flex:0 0 auto">Hinzufügen</button></div>
+    <div class="chips" id="pChips"></div>
+    <p id="pMsg"></p>
+    <button class="primary" id="pStart">Spiel starten</button>
+    <button id="backModes2">Zurück</button>
+  </section>
+
+  <section class="screen" id="picoloPlay">
+    <p id="pCount">Karte 1</p>
+    <div class="pcard" id="pCard"></div>
+    <button class="primary" id="pNext">Weiter</button>
+    <button id="pEnd">Spiel beenden</button>
+  </section>
+
+  <section class="screen" id="werVote">
+    <p id="wCount">Frage 1</p>
+    <div class="pcard" id="wQ"></div>
+    <p id="wInfo"></p>
+    <button class="primary" id="wReadyBtn">Ich bin dran</button>
+    <div class="choices" id="wChoices" style="display:none"></div>
+    <button id="wCancel">Abbrechen</button>
+  </section>
+
+  <section class="screen" id="werResult">
+    <h2>Ergebnis</h2>
+    <div class="pcard" id="wQ2" style="min-height:0;padding:16px;font-size:1.1rem"></div>
+    <div id="wList" style="display:flex;flex-direction:column;gap:10px"></div>
+    <p id="wMsg" style="color:var(--text);font-weight:700;font-size:1.25rem"></p>
+    <button class="primary" id="wNext">Nächste Frage</button>
+    <button id="wEnd">Spiel beenden</button>
+  </section>
+
+  <section class="screen" id="zeitPlay">
+    <p id="zCount">Runde 1</p>
+    <h2 id="zTarget"></h2>
+    <p id="zInfo"></p>
+    <div class="time" id="zTime">0,00</div>
+    <button class="primary" id="zStart">Los</button>
+    <button class="primary" id="zStop" style="padding:40px;font-size:1.8rem;display:none">STOPP</button>
+    <button id="zCancel">Abbrechen</button>
+  </section>
+
+  <section class="screen" id="zeitResult">
+    <h2>Ergebnis</h2>
+    <p id="zTarget2"></p>
+    <div id="zList" style="display:flex;flex-direction:column;gap:10px"></div>
+    <p id="zMsg" style="color:var(--text);font-weight:700;font-size:1.15rem"></p>
+    <button class="primary" id="zNext">Nächste Runde</button>
+    <button id="zEnd">Spiel beenden</button>
+  </section>
+
+  <section class="screen" id="feldPlay">
+    <p id="fInfo"></p>
+    <div class="pcard" id="fCard" style="min-height:110px;padding:16px;font-size:1.2rem"></div>
+    <div class="grid5" id="fGrid"></div>
+    <button class="primary" id="fNewBtn" style="display:none">Neues Spiel</button>
+    <button id="fEnd">Spiel beenden</button>
+  </section>
+
+  <section class="screen" id="schPlay">
+    <p id="sCount">Frage 1</p>
+    <div class="pcard" id="sQ" style="min-height:0;padding:20px;font-size:1.25rem"></div>
+    <p id="sInfo"></p>
+    <button class="primary" id="sReady">Ich bin dran</button>
+    <div id="sBox" style="display:none;flex-direction:column;gap:12px">
+      <div class="time" id="sVal" style="font-size:2.6rem"></div>
+      <input type="range" id="sRange">
+      <button class="primary" id="sLock">Tipp abgeben</button>
+    </div>
+    <button id="sCancel">Abbrechen</button>
+  </section>
+
+  <section class="screen" id="schResult">
+    <h2>Auflösung</h2>
+    <div class="pcard" id="sQ2" style="min-height:0;padding:16px;font-size:1.05rem"></div>
+    <p id="sAns" style="color:var(--text);font-weight:700;font-size:1.3rem"></p>
+    <div id="sTrack" style="position:relative;height:64px;margin:0 16px"></div>
+    <p id="sScale" style="font-size:.85rem"></p>
+    <div id="sList" style="display:flex;flex-direction:column;gap:8px"></div>
+    <p id="sMsg" style="color:var(--text);font-weight:700;font-size:1.1rem"></p>
+    <button class="primary" id="sNext">Nächste Frage</button>
+    <button id="sEnd">Spiel beenden</button>
+  </section>
+
+  <section class="screen" id="radSetup">
+    <h2>Glücksrad</h2>
+    <p>Lege eigene Felder an (2 bis 16). Tippe auf ein Feld, um es zu entfernen.</p>
+    <div class="row"><input id="rIn" maxlength="22" placeholder="Neues Feld" autocomplete="off"><button id="rAdd" style="flex:0 0 auto">Hinzufügen</button></div>
+    <div class="chips" id="rChips"></div>
+    <p id="rMsg"></p>
+    <button class="primary" id="rStart">Rad starten</button>
+    <button id="rDefault">Standardfelder</button>
+    <button id="rBack">Zurück</button>
+  </section>
+
+  <section class="screen" id="radPlay">
+    <canvas id="rCv"></canvas>
+    <div class="pcard" id="rRes" style="min-height:0;padding:16px;font-size:1.4rem">Wisch das Rad an oder tippe auf Drehen.</div>
+    <button class="primary" id="rSpinBtn">Drehen</button>
+    <button id="rEdit">Felder ändern</button>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const TOTAL=60*60;
+let ctx=null,timer=null,endAt=0,lastRound=0,running=false,remaining=TOTAL,wake=null;
+
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));$(id).classList.add('active')}
+function beep(freq,dur,when){
+  const o=ctx.createOscillator(),g=ctx.createGain();
+  o.type='sine';o.frequency.value=freq;o.connect(g);g.connect(ctx.destination);
+  const t=ctx.currentTime+when;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.5,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.start(t);o.stop(t+dur+.05);
+}
+function signal(final){
+  if(!ctx)return;
+  beep(880,.25,0);beep(1175,.25,.3);
+  if(final){beep(1320,.5,.6);beep(1568,.8,1.1)}
+  if(navigator.vibrate)navigator.vibrate(final?[300,100,300,100,600]:[300]);
+}
+function fmt(s){const m=Math.floor(s/60),r=s%60;return String(m).padStart(2,'0')+':'+String(r).padStart(2,'0')}
+function render(){
+  $('time').textContent=fmt(remaining);
+  const done=TOTAL-remaining;
+  $('bar').style.width=(done/TOTAL*100)+'%';
+  $('round').textContent='Runde '+Math.min(Math.floor(done/60)+(remaining>0?1:0),60)+' / 60';
+}
+function tick(){
+  remaining=Math.max(0,Math.round((endAt-Date.now())/1000));
+  const round=Math.floor((TOTAL-remaining)/60);
+  if(round>lastRound){
+    lastRound=round;
+    const final=remaining===0;
+    signal(final);
+    const t=$('time');t.classList.remove('flash');void t.offsetWidth;t.classList.add('flash');
+    $('status').textContent=final?'Geschafft! Die Power Hour ist vorbei.':'Trink! Minute '+round+' ist rum.';
+  }
+  render();
+  if(remaining===0)stop(true);
+}
+async function lock(){try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen')}catch(e){}}
+function unlock(){try{if(wake){wake.release();wake=null}}catch(e){}}
+function start(){
+  if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}
+  if(ctx&&ctx.state==='suspended')ctx.resume();
+  endAt=Date.now()+remaining*1000;
+  lastRound=Math.floor((TOTAL-remaining)/60);
+  running=true;
+  timer=setInterval(tick,250);
+  $('startBtn').textContent='Pause';
+  $('status').textContent='Läuft. Auf die erste Minute!';
+  if(ctx)beep(660,.2,0);
+  lock();
+}
+function stop(finished){
+  clearInterval(timer);running=false;unlock();
+  $('startBtn').textContent=finished?'Nochmal':'Weiter';
+  if(finished)remaining=TOTAL;
+}
+function reset(){
+  clearInterval(timer);running=false;unlock();
+  remaining=TOTAL;lastRound=0;
+  $('startBtn').textContent='Start';
+  $('status').textContent='Bereit. Jede Minute ertönt ein Signal.';
+  render();
+}
+$('toModes').onclick=()=>show('modes');
+$('backMenu').onclick=()=>show('menu');
+$('toPower').onclick=()=>{reset();show('power')};
+$('backModes').onclick=()=>{reset();show('modes')};
+$('startBtn').onclick=()=>{running?(stop(false),$('status').textContent='Pausiert.'):start()};
+$('resetBtn').onclick=reset;
+document.addEventListener('visibilitychange',()=>{if(running&&document.visibilityState==='visible')lock()});
+/* ---------- Picolo ---------- */
+const PICOLO=[
+"{a} trinkt 2 Schlücke.",
+"{a} verteilt 3 Schlücke.",
+"{a} und {b} stoßen an und trinken beide 2 Schlücke.",
+"{a} und {b} spielen Schere, Stein, Papier. Wer verliert, trinkt 3 Schlücke.",
+"{a} und {b} sind für die nächsten 3 Karten Trinkpartner: Trinkt einer, trinkt der andere mit.",
+"{a} erzählt ein Geheimnis oder trinkt 4 Schlücke.",
+"{a} nennt eine Kategorie, reihum wird etwas dazu genannt. Wer zögert oder wiederholt, trinkt 2 Schlücke.",
+"{a} imitiert jemanden aus der Runde. Wer zuerst errät, wer es ist, verteilt 2 Schlücke. Sonst trinkt {a} 2.",
+"Wer ist am ehesten dazu bereit, spontan auszuwandern? Auf 3 alle zeigen. Wer die meisten Finger auf sich hat, trinkt 3 Schlücke.",
+"Wer zuletzt auf sein Handy geschaut hat, trinkt 2 Schlücke.",
+"Alle, die eine Brille tragen, trinken 1 Schluck.",
+"Alle, die schon mal einen Zug oder Flug verpasst haben, trinken 2 Schlücke.",
+"Ich hab noch nie … {a} beginnt. Wer es schon getan hat, trinkt 1 Schluck.",
+"{a} darf eine neue Regel aufstellen. Wer sie bricht, trinkt 2 Schlücke.",
+"{a} zeigt auf jemanden: Diese Person muss einen Witz erzählen. Lacht niemand, trinkt sie 3 Schlücke.",
+"Alle, die jünger sind als {a}, trinken 1 Schluck.",
+"{a} wählt zwei Personen, die ein Daumenduell machen. Wer verliert, trinkt 2 Schlücke.",
+"Wer als Letztes „Ich“ ruft, trinkt 2 Schlücke. Auf die Plätze, fertig, los!",
+"{a} sagt etwas Nettes über {b}. {b} verteilt dafür 2 Schlücke.",
+"Alle, die heute schon etwas Peinliches erlebt haben, trinken 1 Schluck.",
+"{a} darf eine Person bestimmen, die 3 Schlücke trinkt.",
+"Wasserfall light: {a} trinkt 3 Schlücke, danach {b}. Danach ist die Karte erledigt.",
+"{a} verteilt 4 Schlücke an beliebige Personen.",
+"{b} trinkt 3 Schlücke.",
+"{a} und {b} tauschen die Plätze. Wer zuerst sitzt, verteilt 2 Schlücke.",
+"Alle, die schon einmal im Ausland gewohnt haben, trinken 2 Schlücke.",
+"Alle, die heute noch keinen Kaffee getrunken haben, trinken 1 Schluck.",
+"{a} nennt ein Wort, reihum wird ein Reim gesucht. Wer keinen findet, trinkt 2 Schlücke.",
+"{a} bestimmt zwei Personen, die sich umarmen müssen. Wer sich weigert, trinkt 3 Schlücke.",
+"Automarken: {a} beginnt, reihum geht es weiter. Wer nichts mehr weiß oder wiederholt, trinkt 2 Schlücke.",
+"{a} stellt {b} eine Frage. Antwortet {b} nicht, trinkt {b} 3 Schlücke.",
+"Wer den niedrigsten Akkustand am Handy hat, trinkt 2 Schlücke.",
+"Wer als Letzter die Hand hebt, trinkt 2 Schlücke. Los!",
+"Alle, die im Sommer Geburtstag haben, trinken 1 Schluck.",
+"Alle, die ein Haustier haben, trinken 1 Schluck.",
+"{a} erfindet einen Trinkspruch. Gefällt er der Runde, verteilt {a} 3 Schlücke, sonst trinkt {a} 2.",
+"Ich hab noch nie ... {b} beginnt. Wer es schon getan hat, trinkt 1 Schluck.",
+"{a} und {b} liefern sich ein Blickduell. Wer zuerst lacht oder wegschaut, trinkt 2 Schlücke.",
+"{a} macht ein Tiergeräusch. Wer das Tier zuerst errät, verteilt 2 Schlücke.",
+"Alle, die schon einmal bei einer Prüfung gespickt haben, trinken 2 Schlücke.",
+"{a} bestimmt ein Wort des Spiels. Wer es in den nächsten 5 Karten sagt, trinkt 1 Schluck.",
+"Alle trinken 2 Schlücke, außer {a} und {b}.",
+"{b} bestimmt eine Person, die ein Lied anstimmen muss. Weigert sie sich, trinkt sie 3 Schlücke.",
+"{a} erzählt von der peinlichsten Nachricht, die er oder sie je verschickt hat, oder trinkt 3 Schlücke.",
+"Alle, die heute verschlafen haben, trinken 1 Schluck.",
+"Länder in Europa: {a} beginnt, reihum geht es weiter. Wer nichts weiß oder wiederholt, trinkt 2 Schlücke.",
+"{a} sagt drei Dinge über sich, zwei sind wahr, eines ist gelogen. Wer die Lüge errät, verteilt 2 Schlücke, sonst trinkt {a} 3.",
+"{a} und {b} müssen sich bis zur nächsten Karte siezen. Wer es vergisst, trinkt 1 Schluck.",
+"Wer zuletzt gelacht hat, trinkt 2 Schlücke.",
+"{a} verteilt so viele Schlücke, wie {a} Geschwister hat, mindestens aber 1.",
+"{a} bestimmt eine Person, die jedem in der Runde ein Kompliment machen muss, oder 3 Schlücke trinkt.",
+"Daumen auf den Tisch! Wer ihn zuletzt hinlegt, trinkt 2 Schlücke.",
+"{a} zeigt eine Pantomime. Wer sie zuerst errät, verteilt 2 Schlücke.",
+"Alle, die heute schon Sport gemacht haben, verteilen 1 Schluck.",
+"{b} denkt sich eine Zahl von 1 bis 10. Rät {a} richtig, verteilt {a} 3 Schlücke, sonst trinkt {a} 1.",
+"Wer das Handy zuletzt in der Hand hatte, trinkt 1 Schluck.",
+"{a} darf ein kurzes Spiel für alle bestimmen. Wer verliert, trinkt 3 Schlücke.",
+"Alle, die schon einmal einen Pokal oder Preis gewonnen haben, verteilen 2 Schlücke.",
+"{a} stößt mit der ganzen Runde an, alle trinken 1 Schluck.",
+"Wer am nächsten bei {a} sitzt, trinkt 2 Schlücke."
+];
+let players=[],deck=[],pn=0;
+function renderChips(){
+  const box=$('pChips');box.textContent='';
+  players.forEach((n,i)=>{
+    const b=document.createElement('button');b.className='chip';b.textContent=n+' ✕';
+    b.onclick=()=>{players.splice(i,1);renderChips()};box.appendChild(b);
+  });
+}
+function addPlayer(){
+  const v=$('pName').value.trim();
+  if(!v)return;
+  if(players.length>=12){$('pMsg').textContent='Maximal 12 Spieler.';return}
+  players.push(v);$('pName').value='';$('pMsg').textContent='';renderChips();$('pName').focus();
+}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function nextCard(){
+  if(!deck.length)deck=shuffle(PICOLO.slice());
+  const tpl=deck.pop();
+  const order=shuffle(players.slice());
+  const names={a:order[0],b:order[1]};
+  const card=$('pCard');card.textContent='';
+  tpl.split(/(\{a\}|\{b\})/).forEach(part=>{
+    const m=part.match(/^\{([ab])\}$/);
+    if(m){const b=document.createElement('b');b.textContent=names[m[1]];card.appendChild(b)}
+    else if(part)card.appendChild(document.createTextNode(part));
+  });
+  pn++;$('pCount').textContent='Karte '+pn;
+}
+$('toPicolo').onclick=()=>show('picoloSetup');
+$('backModes2').onclick=()=>show('modes');
+$('pAdd').onclick=addPlayer;
+$('pName').addEventListener('keydown',e=>{if(e.key==='Enter')addPlayer()});
+$('pStart').onclick=()=>{
+  const min=setupMode==='wer'?3:2;
+  if(players.length<min){$('pMsg').textContent='Du brauchst mindestens '+min+' Spieler.';return}
+  if(setupMode==='wer'){wDeck=[];wn=0;wNew();return}
+  if(setupMode==='zeit'){zn=0;zNew();return}
+  if(setupMode==='feld'){fNew();return}
+  if(setupMode==='schaetz'){sDeck=[];sn=0;sNew();return}
+  deck=[];pn=0;nextCard();show('picoloPlay');
+};
+$('pNext').onclick=nextCard;
+$('pEnd').onclick=()=>show('picoloSetup');
+
+/* ---------- Wer würde am ehesten ---------- */
+const WER=[
+"bei einem Zombie-Angriff als Erstes sterben",
+"ohne Plan in ein anderes Land auswandern",
+"eine Nacht im Gefängnis verbringen",
+"Millionär werden",
+"sein Handy im Klo versenken",
+"bei einer Reality-Show mitmachen",
+"auf einer Hochzeit weinen",
+"einen Flug verpassen",
+"sich heimlich in eine*n Ex verlieben",
+"einen Marathon laufen, ohne zu trainieren",
+"sich auf einer Party als Letztes verabschieden",
+"ein Tattoo bereuen",
+"einen Geburtstag vergessen",
+"berühmt werden",
+"mit einem Fremden im Urlaub durchbrennen",
+"das Essen anbrennen lassen",
+"als Erstes betrunken sein",
+"in einer Prüfung durchfallen und trotzdem gelassen bleiben",
+"ein eigenes Unternehmen gründen",
+"einen Streit anfangen und nicht nachgeben",
+"zu spät zu seiner eigenen Party kommen",
+"einen Karaoke-Abend dominieren",
+"jemandem ein Geheimnis ausplaudern",
+"mit einem Promi ausgehen",
+"eine Katze mehr als Menschen lieben",
+"auf einer Party einschlafen",
+"seinen Schlüssel verlieren",
+"im Lotto gewinnen und alles sofort ausgeben",
+"Kinder mit einem Fantasienamen haben",
+"in der Bahn das falsche Gleis erwischen",
+"sich beim Kochen die Finger verbrennen",
+"morgens den Wecker ignorieren",
+"einen Tag ohne Handy nicht überleben",
+"einen Heiratsantrag vor allen Leuten machen",
+"sich ein Pferd kaufen",
+"Schauspieler oder Schauspielerin werden",
+"mitten im Gespräch einschlafen",
+"einen Hund adoptieren, den er oder sie nicht versorgen kann",
+"ungefragt auf eine Party gehen",
+"bei einem Horrorfilm laut schreien",
+"ein Buch schreiben",
+"sich in einer fremden Stadt verlaufen",
+"die Weltherrschaft übernehmen",
+"auf eine einsame Insel auswandern",
+"im Urlaub alles verlieren außer dem Handy",
+"auf einer Wanderung ein Tier retten",
+"ein Geheimnis ein ganzes Jahr für sich behalten",
+"sich spontan die Haare grün färben",
+"einen Tanzwettbewerb gewinnen",
+"ein Date vergessen",
+"mit dem Fahrrad gegen einen Laternenmast fahren",
+"zu viel Geld für Schuhe ausgeben",
+"eine ganze Serie an einem Wochenende schauen",
+"bei einem Spiel absichtlich verlieren",
+"einen Fallschirmsprung wagen",
+"eine Pflanze innerhalb einer Woche eingehen lassen",
+"sich in den falschen Zug setzen",
+"Bürgermeister oder Bürgermeisterin werden",
+"in einem Escape Room als Erstes aufgeben",
+"stundenlang ein Handyspiel spielen",
+"einen Raum betreten und alle zum Lachen bringen",
+"eine Weltreise ohne Plan machen",
+"sein Passwort vergessen",
+"sich bei einem Gespräch verplappern",
+"Fan eines völlig unbekannten Sportvereins werden",
+"spontan eine Rede halten",
+"innerhalb eines Jahres eine neue Sprache lernen",
+"bei einer Hochzeit den Brautstrauß fangen",
+"mitten in der Nacht Pizza bestellen",
+"ein Geheimnis im falschen Gruppenchat posten",
+"von Außerirdischen entführt werden",
+"bei einem Quiz alles besser wissen",
+"im Fahrstuhl stecken bleiben",
+"einen Karaoke-Hit komplett falsch singen und es genießen",
+"im Zug mit Fremden ins Gespräch kommen",
+"die Fernbedienung nie abgeben",
+"nach einem Konzert heiser sein",
+"ohne Navi in die falsche Richtung fahren",
+"einen Marathon im Kostüm laufen",
+"sich bei einer Präsentation total blamieren",
+"eine Million Follower haben",
+"spontan alle zum Essen einladen",
+"bei einem Streit als Erstes nachgeben",
+"ein Jahr lang auf Süßigkeiten verzichten",
+"sich in eine Filmfigur verlieben",
+"ein Wettessen gewinnen",
+"auf einer Reise den Reisepass verlieren",
+"bei einem Vorstellungsgespräch vor Aufregung kein Wort rausbringen",
+"im Supermarkt etwas völlig Unnötiges kaufen",
+"den ganzen Tag im Schlafanzug verbringen",
+"ein berühmtes Meme werden",
+"einen ganzen Tag lang nicht lügen",
+"im Casino den Jackpot knacken",
+"eine Karriere als Influencer starten",
+"sich mit einem Geist anfreunden",
+"bei einem Streit dazwischengehen"
+];
+let wDeck=[],wq='',wOrder=[],wIdx=0,wVotes=[],wn=0;
+function wNew(){
+  if(!wDeck.length)wDeck=shuffle(WER.slice());
+  wq='Wer würde am ehesten '+wDeck.pop()+'?';wn++;
+  wOrder=players.map((_,i)=>i);wIdx=0;wVotes=players.map(()=>0);
+  $('wQ').textContent=wq;$('wCount').textContent='Frage '+wn;
+  wReady();show('werVote');
+}
+function wReady(){
+  $('wInfo').textContent='Gib das Handy an '+players[wOrder[wIdx]]+'.';
+  $('wReadyBtn').style.display='';
+  const box=$('wChoices');box.style.display='none';box.textContent='';
+}
+$('wReadyBtn').onclick=()=>{
+  const v=wOrder[wIdx];
+  $('wInfo').textContent=players[v]+', wen wählst du?';
+  $('wReadyBtn').style.display='none';
+  const box=$('wChoices');box.textContent='';
+  players.forEach((n,i)=>{
+    if(i===v)return;
+    const b=document.createElement('button');b.textContent=n;b.onclick=()=>wVote(i);box.appendChild(b);
+  });
+  box.style.display='grid';
+};
+function wVote(i){
+  wVotes[i]++;wIdx++;
+  if(wIdx<wOrder.length)wReady();else wResult();
+}
+function wResult(){
+  $('wQ2').textContent=wq;
+  const max=Math.max(...wVotes);
+  const list=$('wList');list.textContent='';
+  players.map((n,i)=>({n:n,c:wVotes[i]})).sort((a,b)=>b.c-a.c).forEach(r=>{
+    const row=document.createElement('div');row.className='vrow';
+    const nm=document.createElement('span');nm.textContent=r.n;
+    const bar=document.createElement('div');bar.className='bar';
+    const fill=document.createElement('div');fill.style.width=(r.c/max*100)+'%';bar.appendChild(fill);
+    const ct=document.createElement('span');ct.textContent=r.c;
+    row.append(nm,bar,ct);list.appendChild(row);
+  });
+  const win=players.filter((_,i)=>wVotes[i]===max);
+  const sip=max===1?'1 Schluck':max+' Schlücke';
+  const names=win.length===1?win[0]:win.slice(0,-1).join(', ')+' und '+win[win.length-1];
+  $('wMsg').textContent=win.length===1?names+' trinkt '+sip+'.':names+' trinken je '+sip+'.';
+  show('werResult');
+}
+let setupMode='picolo';
+$('toPicolo').onclick=()=>{
+  setupMode='picolo';$('setupTitle').textContent='Picolo';
+  $('setupHint').textContent='Trag mindestens 2 Spieler ein. Tippe auf einen Namen, um ihn zu entfernen.';
+  $('pMsg').textContent='';show('picoloSetup');
+};
+$('toWer').onclick=()=>{
+  setupMode='wer';$('setupTitle').textContent='Wer würde am ehesten?';
+  $('setupHint').textContent='Trag mindestens 3 Spieler ein. Tippe auf einen Namen, um ihn zu entfernen.';
+  $('pMsg').textContent='';show('picoloSetup');
+};
+$('wNext').onclick=wNew;
+$('wEnd').onclick=()=>show('picoloSetup');
+$('wCancel').onclick=()=>show('picoloSetup');
+
+/* ---------- Zeit-Schätzer ---------- */
+let zTargetSec=0,zIdx=0,zRes=[],zT0=0,zRaf=0,zn=0;
+function fmtS(x){return x.toFixed(2).replace('.',',')}
+function zNew(){
+  zn++;zTargetSec=5+Math.floor(Math.random()*11);
+  zIdx=0;zRes=[];
+  $('zCount').textContent='Runde '+zn;
+  $('zTarget').textContent='Stoppe bei '+zTargetSec+' Sekunden';
+  zReady();show('zeitPlay');
+}
+function zReady(){
+  $('zInfo').textContent=players[zIdx]+', du bist dran. Die Zeit ist nur 2 Sekunden sichtbar.';
+  $('zTime').textContent='0,00';
+  $('zStart').style.display='';$('zStop').style.display='none';
+}
+$('zStart').onclick=()=>{
+  $('zStart').style.display='none';$('zStop').style.display='';
+  zT0=performance.now();
+  const loop=()=>{
+    const e=(performance.now()-zT0)/1000;
+    $('zTime').textContent=e<2?fmtS(e):'???';
+    zRaf=requestAnimationFrame(loop);
+  };
+  loop();
+};
+$('zStop').onclick=()=>{
+  cancelAnimationFrame(zRaf);
+  const e=(performance.now()-zT0)/1000;
+  zRes.push({n:players[zIdx],t:e,d:Math.abs(e-zTargetSec)});
+  zIdx++;
+  if(zIdx<players.length)zReady();else zResult();
+};
+function zResult(){
+  $('zTarget2').textContent='Zielzeit: '+zTargetSec+' Sekunden';
+  const list=$('zList');list.textContent='';
+  const s=zRes.slice().sort((a,b)=>a.d-b.d);
+  s.forEach((r,i)=>{
+    const row=document.createElement('div');
+    row.style.cssText='display:flex;justify-content:space-between;gap:10px;text-align:left';
+    const a=document.createElement('span');a.textContent=(i+1)+'. '+r.n;
+    const b=document.createElement('span');
+    b.textContent=fmtS(r.t)+' s ('+(r.t>=zTargetSec?'+':'−')+fmtS(r.d)+')';
+    row.append(a,b);list.appendChild(row);
+  });
+  const win=s[0],lose=s[s.length-1];
+  const sips=Math.max(1,Math.round(lose.d));
+  $('zMsg').textContent=win.n+' war am nächsten dran und verteilt 2 Schlücke. '+lose.n+' trinkt '+(sips===1?'1 Schluck':sips+' Schlücke')+'.';
+  show('zeitResult');
+}
+$('toZeit').onclick=()=>{
+  setupMode='zeit';$('setupTitle').textContent='Zeit-Schätzer';
+  $('setupHint').textContent='Trag mindestens 2 Spieler ein. Tippe auf einen Namen, um ihn zu entfernen.';
+  $('pMsg').textContent='';show('picoloSetup');
+};
+$('zNext').onclick=zNew;
+$('zEnd').onclick=()=>show('picoloSetup');
+$('zCancel').onclick=()=>{cancelAnimationFrame(zRaf);show('picoloSetup')};
+
+/* ---------- Schluck-Felder ---------- */
+const FELD=[
+"{a} trinkt 2 Schlücke.",
+"{a} trinkt 3 Schlücke.",
+"{a} verteilt 3 Schlücke.",
+"{a} verteilt 5 Schlücke.",
+"{b} trinkt 2 Schlücke.",
+"{b} trinkt 4 Schlücke.",
+"{b} verteilt 2 Schlücke.",
+"{a} bestimmt eine Person, die 3 Schlücke trinkt.",
+"Alle trinken 1 Schluck.",
+"Alle außer {a} trinken 2 Schlücke.",
+"{a} und {b} trinken je 2 Schlücke.",
+"Glück gehabt! {a} muss nichts trinken.",
+"Joker! {a} darf eine spätere Schluckpflicht an {b} weitergeben.",
+"{b} stellt {a} eine Frage. Ist die Antwort ehrlich, passiert nichts, sonst trinkt {a} 3 Schlücke.",
+"{a} und {b} spielen Schere, Stein, Papier. Wer verliert, trinkt 3 Schlücke.",
+"{a} nennt eine Kategorie. Wer zuerst nichts mehr weiß, trinkt 2 Schlücke.",
+"Alle, die heute schon zu spät waren, trinken 1 Schluck.",
+"{a} verteilt 2 Schlücke an {b} und trinkt selbst 1.",
+"Wasserfall: {a} beginnt zu trinken, jeder danach trinkt, bis der Vorgänger aufhört.",
+"Die Person links von {a} trinkt 2 Schlücke.",
+"Die Person rechts von {a} verteilt 3 Schlücke.",
+"Alle, die Geschwister haben, trinken 1 Schluck.",
+"{a} erzählt ein Geheimnis oder trinkt 4 Schlücke.",
+"Doppelt oder nichts: {a} wirft eine Münze. Kopf bedeutet 6 Schlücke verteilen, Zahl bedeutet 3 Schlücke trinken.",
+"Daumenduell zwischen {a} und {b}. Wer verliert, trinkt 3 Schlücke."
+];
+let fEv=[],fUsed=[],fTurn=0;
+function fNew(){
+  fEv=shuffle(FELD.slice()).slice(0,25);fUsed=Array(25).fill(false);fTurn=0;
+  $('fCard').textContent='Wähle ein Feld, um das Ereignis aufzudecken.';
+  fBoard();show('feldPlay');
+}
+function fBoard(){
+  const g=$('fGrid');g.textContent='';
+  fEv.forEach((_,i)=>{
+    const b=document.createElement('button');
+    b.textContent=fUsed[i]?'\u2713':String(i+1);
+    if(fUsed[i]){b.className='used';b.disabled=true}
+    b.onclick=()=>fPick(i);g.appendChild(b);
+  });
+  const left=fUsed.filter(u=>!u).length;
+  $('fInfo').textContent=left?players[fTurn]+', wähle ein Feld. ('+left+' übrig)':'Alle Felder sind aufgedeckt!';
+  $('fNewBtn').style.display=left?'none':'';
+}
+function fPick(i){
+  if(fUsed[i])return;
+  fUsed[i]=true;
+  const a=players[fTurn];
+  const others=players.filter((_,k)=>k!==fTurn);
+  const b=others[Math.floor(Math.random()*others.length)];
+  const card=$('fCard');card.textContent='';
+  fEv[i].split(/(\{a\}|\{b\})/).forEach(part=>{
+    if(part==='{a}'||part==='{b}'){const e=document.createElement('b');e.textContent=part==='{a}'?a:b;card.appendChild(e)}
+    else if(part)card.appendChild(document.createTextNode(part));
+  });
+  fTurn=(fTurn+1)%players.length;
+  fBoard();
+}
+$('toFeld').onclick=()=>{
+  setupMode='feld';$('setupTitle').textContent='Schluck-Felder';
+  $('setupHint').textContent='Trag mindestens 2 Spieler ein. Tippe auf einen Namen, um ihn zu entfernen.';
+  $('pMsg').textContent='';show('picoloSetup');
+};
+$('fNewBtn').onclick=fNew;
+$('fEnd').onclick=()=>show('picoloSetup');
+
+/* ---------- Blind schätzen ---------- */
+const SCH=[
+{q:'Wie viele Knochen hat ein erwachsener Mensch?',u:'',min:50,max:400,step:1,a:206,tol:3},
+{q:'Wie viele Tasten hat ein Standard-Klavier?',u:'',min:20,max:150,step:1,a:88,tol:2},
+{q:'Wie viel Prozent der Erdoberfläche sind von Wasser bedeckt?',u:'%',min:0,max:100,step:1,a:71,tol:2},
+{q:'Wie hoch ist die Zugspitze?',u:'m',min:1000,max:5000,step:10,a:2962,tol:50},
+{q:'Wie hoch ist der Mount Everest?',u:'m',min:5000,max:12000,step:50,a:8849,tol:100},
+{q:'Wie hoch ist der Kölner Dom?',u:'m',min:50,max:300,step:1,a:157,tol:3},
+{q:'Wie lang ist der Rhein?',u:'km',min:500,max:2500,step:10,a:1233,tol:30},
+{q:'Wie weit ist der Mond im Schnitt von der Erde entfernt (in Tausend km)?',u:'Tsd. km',min:100,max:800,step:5,a:384,tol:10},
+{q:'Wie viele Mitgliedsstaaten haben die Vereinten Nationen?',u:'',min:100,max:300,step:1,a:193,tol:3},
+{q:'Wie schnell breitet sich Schall in Luft aus (bei 20 °C)?',u:'m/s',min:100,max:600,step:1,a:343,tol:10},
+{q:'Wie groß ist die Fläche Deutschlands (in Tausend km²)?',u:'Tsd. km²',min:100,max:600,step:1,a:358,tol:10},
+{q:'Wie hoch ist der Eiffelturm (mit Antenne)?',u:'m',min:100,max:600,step:5,a:330,tol:10},
+{q:'Wie groß ist der Erdumfang am Äquator?',u:'km',min:10000,max:80000,step:500,a:40075,tol:1000},
+{q:'Wie viele Zähne hat ein erwachsener Mensch (mit Weisheitszähnen)?',u:'',min:10,max:50,step:1,a:32,tol:1},
+{q:'Wie lang ist ein Marathon (gerundet)?',u:'km',min:10,max:100,step:1,a:42,tol:2},
+{q:'Wie kalt ist der absolute Nullpunkt (gerundet)?',u:'°C',min:-500,max:0,step:1,a:-273,tol:5},
+{q:'Wie alt ist die Erde (gerundet, in Milliarden Jahren)?',u:'Mrd. Jahre',min:1,max:10,step:0.1,a:4.5,tol:0.3},
+{q:'Wie alt ist das Universum (gerundet, in Milliarden Jahren)?',u:'Mrd. Jahre',min:5,max:30,step:0.1,a:13.8,tol:0.5},
+{q:'Wie weit ist die Sonne im Schnitt von der Erde entfernt (in Millionen km)?',u:'Mio. km',min:50,max:400,step:5,a:150,tol:5},
+{q:'Wie schnell ist das Licht (gerundet)?',u:'km/s',min:100000,max:600000,step:5000,a:300000,tol:10000},
+{q:'Wie hoch ist das Burj Khalifa in Dubai?',u:'m',min:300,max:1500,step:10,a:828,tol:20},
+{q:'Wie tief ist der tiefste Punkt der Ozeane im Marianengraben (gerundet)?',u:'m',min:5000,max:15000,step:100,a:10900,tol:300},
+{q:'Wie lang ist die Donau (gerundet)?',u:'km',min:1000,max:5000,step:50,a:2850,tol:100},
+{q:'Wie lang ist die Elbe?',u:'km',min:500,max:2000,step:10,a:1094,tol:30},
+{q:'Wie hoch ist das Brandenburger Tor?',u:'m',min:10,max:100,step:1,a:26,tol:3},
+{q:'Wie hoch ist der Berliner Fernsehturm?',u:'m',min:100,max:600,step:5,a:368,tol:10},
+{q:'Wie hoch ist das Empire State Building (mit Antenne)?',u:'m',min:200,max:700,step:5,a:443,tol:10},
+{q:'Wie hoch ist der Turm von Big Ben (Elizabeth Tower)?',u:'m',min:30,max:200,step:1,a:96,tol:3},
+{q:'Wie hoch ist das Matterhorn?',u:'m',min:3000,max:6000,step:10,a:4478,tol:50},
+{q:'Wie hoch ist der Mont Blanc?',u:'m',min:3000,max:6000,step:10,a:4806,tol:50},
+{q:'Wie hoch ist der Brocken im Harz?',u:'m',min:500,max:2000,step:10,a:1141,tol:30},
+{q:'Wie hoch ist der Fuji in Japan?',u:'m',min:2000,max:6000,step:10,a:3776,tol:50},
+{q:'Wie hoch ist der Kilimandscharo?',u:'m',min:3000,max:8000,step:10,a:5895,tol:50},
+{q:'Wie heiß ist die Oberfläche der Sonne (gerundet)?',u:'°C',min:1000,max:20000,step:100,a:5500,tol:300},
+{q:'Wie lang ist das deutsche Autobahnnetz (gerundet)?',u:'km',min:5000,max:25000,step:500,a:13000,tol:1000},
+{q:'Wie viel Prozent der Luft bestehen aus Sauerstoff?',u:'%',min:0,max:100,step:1,a:21,tol:2},
+{q:'Wie viel Prozent der Luft bestehen aus Stickstoff?',u:'%',min:0,max:100,step:1,a:78,tol:2},
+{q:'Wie viele Chromosomen hat ein Mensch in jeder Körperzelle?',u:'',min:10,max:100,step:1,a:46,tol:2},
+{q:'Wie viele Karten hat ein Pokerblatt (ohne Joker)?',u:'',min:20,max:100,step:1,a:52,tol:2},
+{q:'Wie viele Augen sind insgesamt auf allen Seiten eines Würfels?',u:'',min:5,max:60,step:1,a:21,tol:1},
+{q:'Wie viele Staaten hat die Europäische Union?',u:'',min:10,max:50,step:1,a:27,tol:1},
+{q:'Wie viele Abgeordnete hat der aktuelle Deutsche Bundestag?',u:'',min:300,max:900,step:5,a:630,tol:15},
+{q:'Wie lang waren die Grenzanlagen der Berliner Mauer rund um West-Berlin?',u:'km',min:50,max:400,step:5,a:155,tol:10},
+{q:'Wie viele Zeitzonen hat Russland?',u:'',min:1,max:25,step:1,a:11,tol:1},
+{q:'In welchem Jahr fiel die Berliner Mauer?',u:'',min:1900,max:2030,step:1,a:1989,tol:2,y:1},
+{q:'In welchem Jahr wurde die Berliner Mauer gebaut?',u:'',min:1900,max:2030,step:1,a:1961,tol:2,y:1},
+{q:'In welchem Jahr war die deutsche Wiedervereinigung?',u:'',min:1900,max:2030,step:1,a:1990,tol:2,y:1},
+{q:'In welchem Jahr landeten zum ersten Mal Menschen auf dem Mond?',u:'',min:1900,max:2030,step:1,a:1969,tol:2,y:1},
+{q:'In welchem Jahr wurde die Bundesrepublik Deutschland gegründet?',u:'',min:1900,max:2030,step:1,a:1949,tol:2,y:1},
+{q:'In welchem Jahr kam das Euro-Bargeld?',u:'',min:1900,max:2030,step:1,a:2002,tol:2,y:1},
+{q:'In welchem Jahr kam das erste iPhone auf den Markt?',u:'',min:1900,max:2030,step:1,a:2007,tol:2,y:1},
+{q:'In welchem Jahr sank die Titanic?',u:'',min:1900,max:2030,step:1,a:1912,tol:2,y:1},
+{q:'In welchem Jahr begann der Erste Weltkrieg?',u:'',min:1900,max:2030,step:1,a:1914,tol:2,y:1},
+{q:'In welchem Jahr endete der Zweite Weltkrieg in Europa?',u:'',min:1900,max:2030,step:1,a:1945,tol:2,y:1},
+{q:'In welchem Jahr ereignete sich das Reaktorunglück von Tschernobyl?',u:'',min:1900,max:2030,step:1,a:1986,tol:2,y:1},
+{q:'In welchem Jahr wurde Google gegründet?',u:'',min:1900,max:2030,step:1,a:1998,tol:2,y:1},
+{q:'In welchem Jahr ging Wikipedia online?',u:'',min:1900,max:2030,step:1,a:2001,tol:2,y:1},
+{q:'In welchem Jahr fand die Fußball-WM in Deutschland (Sommermärchen) statt?',u:'',min:1900,max:2030,step:1,a:2006,tol:2,y:1},
+{q:'In welchem Jahr entdeckte Kolumbus Amerika?',u:'',min:1400,max:1600,step:1,a:1492,tol:4,y:1},
+{q:'In welchem Jahr begann die Französische Revolution?',u:'',min:1700,max:1900,step:1,a:1789,tol:3,y:1}
+];
+let sDeck=[],sCur=null,sIdx=0,sTips=[],sn=0;
+function fmtN(n){return n.toLocaleString('de-DE',{useGrouping:!(sCur&&sCur.y)})}
+function jn(a){return a.length<2?a[0]:a.slice(0,-1).join(', ')+' und '+a[a.length-1]}
+function sNew(){
+  if(!sDeck.length)sDeck=shuffle(SCH.slice());
+  sCur=sDeck.pop();sn++;sIdx=0;sTips=[];
+  $('sCount').textContent='Frage '+sn;$('sQ').textContent=sCur.q;
+  sWait();show('schPlay');
+}
+function sWait(){
+  $('sInfo').textContent='Gib das Handy an '+players[sIdx]+'.';
+  $('sReady').style.display='';$('sBox').style.display='none';
+}
+function sShow(){$('sVal').textContent=fmtN(+$('sRange').value)+(sCur.u?' '+sCur.u:'')}
+$('sReady').onclick=()=>{
+  const r=$('sRange');r.min=sCur.min;r.max=sCur.max;r.step=sCur.step;
+  r.value=Math.round((sCur.min+sCur.max)/2/sCur.step)*sCur.step;
+  sShow();
+  $('sInfo').textContent=players[sIdx]+', stelle deinen Tipp ein.';
+  $('sReady').style.display='none';$('sBox').style.display='flex';
+};
+$('sRange').oninput=sShow;
+$('sLock').onclick=()=>{
+  sTips.push({n:players[sIdx],v:+$('sRange').value});sIdx++;
+  if(sIdx<players.length)sWait();else sResult();
+};
+function sResult(){
+  const c=sCur,span=c.max-c.min,unit=c.u?' '+c.u:'';
+  const pos=v=>Math.min(100,Math.max(0,(v-c.min)/span*100));
+  $('sQ2').textContent=c.q;
+  $('sAns').textContent='Lösung: '+fmtN(c.a)+unit;
+  $('sScale').textContent=fmtN(c.min)+' bis '+fmtN(c.max)+unit+'. Als Treffer zählt ±'+fmtN(c.tol)+'.';
+  const tr=$('sTrack');tr.textContent='';
+  const line=document.createElement('div');
+  line.style.cssText='position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;background:var(--border);border-radius:99px';
+  tr.appendChild(line);
+  const am=document.createElement('div');
+  am.style.cssText='position:absolute;top:0;bottom:0;width:3px;background:#22c55e;transform:translateX(-50%);left:'+pos(c.a)+'%';
+  tr.appendChild(am);
+  sTips.forEach((t,i)=>{
+    const m=document.createElement('div');
+    m.style.cssText='position:absolute;width:26px;height:26px;border-radius:50%;background:linear-gradient(90deg,var(--accent),var(--accent2));color:#fff;font-size:.8rem;font-weight:700;display:flex;align-items:center;justify-content:center;transform:translateX(-50%);left:'+pos(t.v)+'%;top:'+(i%2?'2px':'36px');
+    m.textContent=t.n.charAt(0).toUpperCase();tr.appendChild(m);
+  });
+  const rows=sTips.map(t=>({n:t.n,v:t.v,d:Math.abs(t.v-c.a)})).sort((a,b)=>a.d-b.d);
+  const list=$('sList');list.textContent='';
+  rows.forEach((r,i)=>{
+    const row=document.createElement('div');
+    row.style.cssText='display:flex;justify-content:space-between;gap:10px;text-align:left';
+    const a=document.createElement('span');a.textContent=(i+1)+'. '+r.n;
+    const b=document.createElement('span');b.textContent=fmtN(r.v)+unit+' (Abstand '+fmtN(r.d)+')';
+    row.append(a,b);list.appendChild(row);
+  });
+  const hits=rows.filter(r=>r.d<=c.tol).map(r=>r.n);
+  const maxD=rows[rows.length-1].d;
+  const losers=maxD>c.tol?rows.filter(r=>r.d===maxD).map(r=>r.n):[];
+  const parts=[];
+  if(hits.length)parts.push(jn(hits)+(hits.length===1?' hat getroffen und verteilt':' haben getroffen und verteilen')+' 5 Schlücke.');
+  if(losers.length)parts.push(jn(losers)+(losers.length===1?' liegt am weitesten daneben und trinkt':' liegen am weitesten daneben und trinken')+' 3 Schlücke.');
+  if(!losers.length)parts.push('Alle liegen nah dran, niemand muss trinken.');
+  $('sMsg').textContent=parts.join(' ');
+  show('schResult');
+}
+$('toSch').onclick=()=>{
+  setupMode='schaetz';$('setupTitle').textContent='Blind schätzen';
+  $('setupHint').textContent='Trag mindestens 2 Spieler ein. Tippe auf einen Namen, um ihn zu entfernen.';
+  $('pMsg').textContent='';show('picoloSetup');
+};
+$('sNext').onclick=sNew;
+$('sEnd').onclick=()=>show('picoloSetup');
+$('sCancel').onclick=()=>show('picoloSetup');
+
+/* ---------- Glücksrad ---------- */
+const RAD_DEFAULT=['2 Schlücke','3 Schlücke','Alle trinken','Freifahrtschein','Wahrheit','Pflicht','5 Schlücke verteilen','Nochmal drehen'];
+let rSegs=RAD_DEFAULT.slice(),rAng=0,rVel=0,rDrag=false,rLast=0,rSamples=[],rRaf=0;
+function rChips(){
+  const box=$('rChips');box.textContent='';
+  rSegs.forEach((s,i)=>{
+    const b=document.createElement('button');b.className='chip';b.textContent=s+' ✕';
+    b.onclick=()=>{
+      if(rSegs.length<=2){$('rMsg').textContent='Mindestens 2 Felder nötig.';return}
+      rSegs.splice(i,1);$('rMsg').textContent='';rChips();
+    };
+    box.appendChild(b);
+  });
+}
+function rAddSeg(){
+  const v=$('rIn').value.trim();if(!v)return;
+  if(rSegs.length>=16){$('rMsg').textContent='Maximal 16 Felder.';return}
+  rSegs.push(v);$('rIn').value='';$('rMsg').textContent='';rChips();$('rIn').focus();
+}
+function rDraw(){
+  const cv=$('rCv'),c=cv.getContext('2d'),S=320,dpr=window.devicePixelRatio||1;
+  if(cv.width!==S*dpr){cv.width=S*dpr;cv.height=S*dpr}
+  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,S,S);
+  const cx=S/2,cy=S/2+8,R=S/2-18,n=rSegs.length,seg=2*Math.PI/n;
+  rSegs.forEach((t,i)=>{
+    const a0=rAng+i*seg;
+    c.beginPath();c.moveTo(cx,cy);c.arc(cx,cy,R,a0,a0+seg);c.closePath();
+    c.fillStyle='hsl('+Math.round(i*360/n)+',65%,42%)';c.fill();
+    c.strokeStyle='#fff';c.lineWidth=2;c.stroke();
+    c.save();c.translate(cx,cy);c.rotate(a0+seg/2);
+    c.fillStyle='#fff';c.textAlign='right';c.textBaseline='middle';
+    let fs=16,label=t;c.font='700 '+fs+'px system-ui,sans-serif';
+    while(c.measureText(label).width>R-40&&fs>10){fs--;c.font='700 '+fs+'px system-ui,sans-serif'}
+    while(c.measureText(label).width>R-40&&label.length>3){label=label.slice(0,-2)+'…'}
+    c.fillText(label,R-14,0);c.restore();
+  });
+  c.beginPath();c.arc(cx,cy,16,0,2*Math.PI);c.fillStyle='#fff';c.fill();
+  c.beginPath();c.moveTo(cx-13,2);c.lineTo(cx+13,2);c.lineTo(cx,32);c.closePath();
+  c.fillStyle='#ec4899';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();
+}
+function rPtr(e){
+  const r=$('rCv').getBoundingClientRect();
+  return Math.atan2(e.clientY-(r.top+r.height*(168/320)),e.clientX-(r.left+r.width/2));
+}
+function rDone(){
+  const seg=2*Math.PI/rSegs.length;
+  const a=(((-Math.PI/2-rAng)%(2*Math.PI))+2*Math.PI)%(2*Math.PI);
+  const idx=Math.min(rSegs.length-1,Math.floor(a/seg));
+  $('rRes').textContent=rSegs[idx];
+  if(navigator.vibrate)navigator.vibrate(200);
+}
+function rSpin(v){
+  cancelAnimationFrame(rRaf);
+  rVel=Math.max(-25,Math.min(25,v));
+  $('rRes').textContent='…';
+  let t0=performance.now();
+  const step=t=>{
+    const dt=Math.min(.05,(t-t0)/1000);t0=t;
+    rAng+=rVel*dt;rVel*=Math.pow(.35,dt);rDraw();
+    if(Math.abs(rVel)<.15){rDone();return}
+    rRaf=requestAnimationFrame(step);
+  };
+  rRaf=requestAnimationFrame(step);
+}
+const rcv=$('rCv');
+rcv.addEventListener('pointerdown',e=>{
+  cancelAnimationFrame(rRaf);rDrag=true;rLast=rPtr(e);rSamples=[];
+  try{rcv.setPointerCapture(e.pointerId)}catch(x){}
+});
+rcv.addEventListener('pointermove',e=>{
+  if(!rDrag)return;
+  const a=rPtr(e);let d=a-rLast;
+  if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;
+  rAng+=d;rLast=a;
+  const now=performance.now();rSamples.push({t:now,d:d});
+  while(rSamples.length&&now-rSamples[0].t>120)rSamples.shift();
+  rDraw();
+});
+function rRelease(){
+  if(!rDrag)return;rDrag=false;
+  if(rSamples.length<2){return}
+  const dt=Math.max(.016,(rSamples[rSamples.length-1].t-rSamples[0].t)/1000);
+  const v=rSamples.reduce((s,x)=>s+x.d,0)/dt;
+  if(Math.abs(v)>=3)rSpin(v);
+  else $('rRes').textContent='Wisch schneller oder tippe auf Drehen.';
+}
+rcv.addEventListener('pointerup',rRelease);
+rcv.addEventListener('pointercancel',rRelease);
+$('rAdd').onclick=rAddSeg;
+$('rIn').addEventListener('keydown',e=>{if(e.key==='Enter')rAddSeg()});
+$('rDefault').onclick=()=>{rSegs=RAD_DEFAULT.slice();$('rMsg').textContent='';rChips()};
+$('toRad').onclick=()=>{rChips();$('rMsg').textContent='';show('radSetup')};
+$('rBack').onclick=()=>show('modes');
+$('rStart').onclick=()=>{
+  if(rSegs.length<2){$('rMsg').textContent='Mindestens 2 Felder nötig.';return}
+  $('rRes').textContent='Wisch das Rad an oder tippe auf Drehen.';
+  show('radPlay');rDraw();
+};
+$('rSpinBtn').onclick=()=>rSpin((Math.random()<.5?-1:1)*(12+Math.random()*10));
+$('rEdit').onclick=()=>{cancelAnimationFrame(rRaf);rChips();show('radSetup')};
+render();
+</script>
+</body>
+</html>
